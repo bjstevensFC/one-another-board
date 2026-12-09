@@ -173,6 +173,7 @@
       { ...base, id: "d2", kind: "need", title: "Sample: Rides to chemo on Tuesday mornings", body: "Appointments are at 9:00 at the regional cancer center for the next six weeks.", category: "Rides", area: "Eastside", contact: "555-0142", author_name: "Sample member", status: "open", created_at: iso(DAY), expires_at: iso(-59 * DAY) },
       { ...base, id: "d3", kind: "skill", title: "Sample: Licensed electrician", body: "Panel upgrades, outlets, lighting and troubleshooting. Licensed and insured, 15 years experience.", trade: "Electrical", area: "Within 25 miles", rate: "Free estimates", contact: "electric@example.com", website: "https://www.example.com/", author_name: "Sample tradesperson", status: "open", created_at: iso(2 * DAY), expires_at: iso(-58 * DAY) },
       { ...base, id: "d4", kind: "prayer", title: "Sample: A new job after a layoff", body: "", author_name: null, hide_name: true, status: "open", created_at: iso(4 * DAY), expires_at: iso(-56 * DAY), prayer_count: 6, tags: ["Urgent", "Work & finances"] },
+      { ...base, id: "d10", kind: "prayer", title: "Sample: Safe travel for our mission team", body: "Twelve of us flying out Friday.", author_name: "Sample member", status: "closed", created_at: iso(9 * DAY), expires_at: iso(-51 * DAY), prayer_count: 11, tags: ["Praise & thanksgiving"] },
       { ...base, id: "d5", kind: "skill", title: "Sample: Math and reading tutor", body: "Retired teacher. Grades 2–8, in person or online.", trade: "Tutoring", area: "Online or church library", rate: "$25/hr", contact: "555-0177", author_name: "Sample tradesperson", status: "open", created_at: iso(6 * DAY), expires_at: iso(-54 * DAY) },
       { ...base, id: "d6", kind: "need", title: "Sample: Meals for a family with a new baby", body: "Two dinners a week for the next three weeks would be a huge help.", category: "Meals", area: "Northside", contact: "555-0108", author_name: "Sample member", status: "closed", created_at: iso(12 * DAY), expires_at: iso(-48 * DAY), testimony: "Sample: Six families signed up within a day, and we had dinners covered for all three weeks. Thank you for loving us so well!", testimony_status: "approved", testimony_share: true },
       { ...base, id: "d7", kind: "skill", title: "Sample: Lawn care and leaf cleanup", body: "Weekly mowing, fall cleanup, small landscaping jobs.", trade: "Landscaping & lawn", area: "Westside", contact: "555-0190", author_name: "Sample tradesperson", status: "pending", created_at: iso(2 * 3600e3), expires_at: iso(-60 * DAY) },
@@ -560,6 +561,8 @@
   const needsReview = (r) => r.status === "pending" || (r.report_count > 0 && r.status === "open") || testimonyPending(r);
   // Answered prayers and met needs stay on the board once they have an approved testimony.
   const hasTestimony = (r) => r.status === "closed" && r.testimony_status === "approved" && !!r.testimony;
+  // Answered prayers stay on the board (shown in green) instead of being hidden.
+  const answered = (r) => r.kind === "prayer" && r.status === "closed";
 
   function render() {
     const me = S.me, rows = S.rows;
@@ -596,7 +599,7 @@
     let list;
     if (S.tab === "review") list = rows.filter(needsReview);
     else if (S.tab === "mine") list = rows.filter((r) => r.is_mine);
-    else list = rows.filter((r) => onBoard(r) && (S.showClosed || r.status === "open" || hasTestimony(r)) && (S.tab === "all" || r.kind === S.tab) && (S.tab !== "skill" || !S.trade || r.trade === S.trade) && (S.tab !== "prayer" || !S.tag || (r.tags || []).includes(S.tag)));
+    else list = rows.filter((r) => onBoard(r) && (S.showClosed || r.status === "open" || hasTestimony(r) || answered(r)) && (S.tab === "all" || r.kind === S.tab) && (S.tab !== "skill" || !S.trade || r.trade === S.trade) && (S.tab !== "prayer" || !S.tag || (r.tags || []).includes(S.tag)));
     if (S.q) list = list.filter((r) => [r.title, r.body, r.trade, r.category, r.area, r.testimony, ...(r.tags || [])].some((f) => f && f.toLowerCase().includes(S.q)));
     const rank = (r) => (r.status === "closed" ? 1 : 0);
     list.sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at)));
@@ -749,7 +752,7 @@
       } else if (isOpen) {
         left.push(h("button", { class: "btn small", type: "button", onclick: () => openPanel("signInPanel"), text: "🙏 Sign in to pray" }));
       }
-      left.push(h("span", { class: "when", text: r.prayer_count ? `${r.prayer_count} praying` : "Be the first to pray" }));
+      left.push(h("span", { class: "when", text: closed ? (r.prayer_count ? `${r.prayer_count} prayed` : "") : r.prayer_count ? `${r.prayer_count} praying` : "Be the first to pray" }));
     } else if (r.contact) {
       const c = h("span", { class: "contact-text", text: r.contact });
       left.push(c, h("button", { class: "btn small quiet", type: "button", onclick: () => copyContact(r.contact, c), text: "Copy" }));
@@ -836,7 +839,7 @@
       strip.push(box);
     }
 
-    return h("article", { class: "card" + (closed ? " closed" : "") + (r.expired ? " expired" : ""), "data-kind": r.kind }, main, testimony, ...strip);
+    return h("article", { class: "card" + (closed ? (answered(r) ? " answered" : " closed") : "") + (r.expired ? " expired" : ""), "data-kind": r.kind }, main, testimony, ...strip);
   }
 
   // ---------- Boot ----------

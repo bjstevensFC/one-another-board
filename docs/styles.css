@@ -315,3 +315,10 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
 /* Prayer request topic tags */
 .fact.tag.urgent { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 700; }
 #f-tags .check.urgent { color: var(--danger); font-weight: 700; }
+
+/* Answered prayer requests stay on the board, shown in green */
+.card.answered {
+  --k: var(--ok);
+  background: color-mix(in srgb, var(--ok) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
+}
