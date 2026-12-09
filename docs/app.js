@@ -139,6 +139,9 @@
       setName: (name) => rpc("set_display_name", { p_name: name }),
       getSignupCode: () => rpc("get_signup_code"),
       setSignupCode: (code) => rpc("set_signup_code", { p_code: code }),
+      listModerators: () => rpc("list_moderators"),
+      addModerator: (email) => rpc("add_moderator", { p_email: email }),
+      removeModerator: (email) => rpc("remove_moderator", { p_email: email }),
       async list() {
         const { data, error } = await sb.from("board_posts").select("*").order("created_at", { ascending: false }).limit(1000);
         if (error) throw new Error(error.message);
@@ -183,6 +186,7 @@
     const reasons = { d8: [{ reason: "Looks like a scam asking for gift cards.", created_at: iso(3600e3) }, { reason: "Not a real need.", created_at: iso(2 * 3600e3) }] };
     let authCb = () => {};
     let demoCode = "DEMO";
+    let demoMods = [{ email: "pastor@example.com", display_name: "Sample Pastor", added_at: iso(30 * DAY) }];
     const delay = (v) => new Promise((r) => setTimeout(() => r(v), 120));
     const view = () => rows
       .filter((r) => me.isModerator || r.is_mine || (["open", "closed"].includes(r.status) && !r.expired))
@@ -200,6 +204,7 @@
       me: () => delay({ ...me }),
       async signIn(email) {
         me = { signedIn: true, email, displayName: null, isModerator: true };
+        if (!demoMods.some((m) => m.email === email)) demoMods.push({ email, display_name: null, added_at: new Date().toISOString() });
         setTimeout(authCb, 0);
         return { sent: false };
       },
@@ -216,6 +221,19 @@
       },
       getSignupCode: () => delay(demoCode),
       async setSignupCode(code) { demoCode = code.trim(); return delay(); },
+      listModerators: () => delay(demoMods.map((m) => ({ ...m, is_me: m.email === me.email }))),
+      async addModerator(email) {
+        const e = email.trim().toLowerCase();
+        if (!e.endsWith("@example.com")) throw new Error("No account uses that email. Ask them to create an account on the board first, then try again.");
+        if (demoMods.some((m) => m.email === e)) throw new Error("That person is already a moderator.");
+        demoMods.push({ email: e, display_name: null, added_at: new Date().toISOString() }); return delay();
+      },
+      async removeModerator(email) {
+        if (demoMods.length <= 1) throw new Error("The board needs at least one moderator. Add someone else before removing this one.");
+        demoMods = demoMods.filter((m) => m.email !== email);
+        if (email === me.email) me.isModerator = false;
+        return delay();
+      },
       async sendReset(email) {
         // In the demo, act as if the reset link was clicked right away.
         me = { signedIn: true, email, displayName: "Demo Tester", isModerator: true };
@@ -297,6 +315,7 @@
       const [me, rows] = await Promise.all([api.me(), api.list()]);
       S.me = me; S.rows = rows; S.loaded = true;
       if (!BOARD_TABS.includes(S.tab) && !(S.tab === "mine" && me.signedIn) && !(S.tab === "review" && me.isModerator)) S.tab = "all";
+      if (!me.isModerator) { modState.list = undefined; codeState.value = undefined; }
       applyReviewIntent(me);
       showError("");
     } catch (e) {
@@ -662,7 +681,50 @@
         h("button", { class: "btn small", type: "button", disabled: codeState.value == null, onclick: () => { codeState.editing = true; render(); }, text: "Change code" })
       );
     }
-    box.replaceChildren(card);
+    box.replaceChildren(card, moderatorsCard());
+  }
+
+  // Moderators list, shown to moderators on the Review tab.
+  let modState = { list: undefined, draft: "", busy: false };
+  function loadModerators() {
+    modState.list = null;
+    api.listModerators().then((l) => { modState.list = l || []; render(); }, (e) => { modState.list = []; toast(friendly(e)); render(); });
+  }
+  function moderatorsCard() {
+    if (modState.list === undefined) loadModerators();
+    const list = modState.list;
+    const rows = list == null ? [h("li", { class: "hint", text: "Loading…" })] : list.map((m) => h("li", {},
+      h("span", { class: "mod-who" },
+        h("b", { text: m.display_name || "(no name yet)" }), " ", h("span", { class: "mod-email", text: m.email }),
+        m.is_me ? h("span", { class: "mod-you", text: "You" }) : null),
+      list.length > 1 ? confirmButton(m.is_me ? "Remove me" : "Remove", "Confirm remove", "danger", async () => {
+        modState.busy = true; render();
+        try {
+          await api.removeModerator(m.email);
+          toast(m.is_me ? "You’re no longer a moderator." : "Moderator removed.");
+          if (m.is_me) { modState.list = undefined; await refresh(); return; }
+        } catch (e) { toast(friendly(e)); }
+        modState.busy = false; loadModerators();
+      }) : null
+    ));
+    const input = h("input", { id: "newModerator", type: "email", maxlength: "200", placeholder: "Their email address", "aria-label": "Email of the new moderator", autocomplete: "off", value: modState.draft });
+    input.addEventListener("input", () => { modState.draft = input.value; });
+    const add = async () => {
+      const email = input.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter their email address."); input.focus(); return; }
+      modState.busy = true; render();
+      try { await api.addModerator(email); modState.draft = ""; toast("Moderator added."); }
+      catch (e) { toast(friendly(e)); }
+      modState.busy = false; loadModerators();
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+    return h("div", { class: "code-card mods-card" },
+      h("b", { text: "Moderators" }),
+      h("ul", { class: "mod-list" }, rows),
+      input,
+      h("button", { class: "btn small", type: "button", disabled: modState.busy, onclick: add, text: modState.busy ? "Saving…" : "Add moderator" }),
+      h("span", { class: "hint", text: "They need an account on the board first. Moderators approve posts and testimonies, can change the church code, and get the board’s alert emails. All moderators are emailed when someone is added or removed." })
+    );
   }
 
   function empty(title, text, withButton) {
@@ -849,5 +911,5 @@
     refresh();
   });
   refresh();
-  setInterval(() => { if (!document.hidden && !S.reporting && !S.testifying && !codeState.editing && $("#composer").hidden) refresh(); }, 60000);
+  setInterval(() => { if (!document.hidden && !S.reporting && !S.testifying && !codeState.editing && !modState.draft && $("#composer").hidden) refresh(); }, 60000);
 })();

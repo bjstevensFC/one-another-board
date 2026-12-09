@@ -69,7 +69,9 @@ Supabase's built-in email sender only sends a handful of sign-in emails per hour
    ```
 3. Reload the site. You'll see **Moderator** next to your name and a **Review** tab.
 
-Add other moderators the same way. To remove one: `delete from public.moderators where user_id = (select id from auth.users where email = '...');`
+After that, you can add and remove moderators on the site: open the **Review** tab and use the **Moderators** section (needs `supabase/updates/2026-12-09-manage-moderators.sql`). The person needs an account on the board first. All moderators get an email whenever someone is added or removed, and the last moderator can't be removed.
+
+You can also do it in SQL: `delete from public.moderators where user_id = (select id from auth.users where email = '...');` removes one.
 
 ### 6. Optional: stop spam sign-ups
 In **Authentication → Attack Protection**, turn on CAPTCHA (Cloudflare Turnstile is free) if you see fake sign-ups. You'd then need a small change to the sign-in form, so ask before turning it on.

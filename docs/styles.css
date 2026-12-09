@@ -322,3 +322,13 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
   background: color-mix(in srgb, var(--ok) 9%, var(--surface));
   border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
 }
+
+/* Moderators list on the Review tab */
+#reviewTools { display: grid; gap: 12px; }
+#reviewTools[hidden] { display: none; }
+.mods-card > b { flex-basis: 100%; }
+.mod-list { list-style: none; margin: 0; padding: 0; flex-basis: 100%; display: grid; gap: 4px; }
+.mod-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mod-who { overflow-wrap: anywhere; }
+.mod-email { color: var(--muted); font-size: 14px; }
+.mod-you { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--link); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
