@@ -142,6 +142,8 @@
       listModerators: () => rpc("list_moderators"),
       addModerator: (email) => rpc("add_moderator", { p_email: email }),
       removeModerator: (email) => rpc("remove_moderator", { p_email: email }),
+      listModeratorInvites: () => rpc("list_moderator_invites"),
+      cancelModeratorInvite: (email) => rpc("cancel_moderator_invite", { p_email: email }),
       async list() {
         const { data, error } = await sb.from("board_posts").select("*").order("created_at", { ascending: false }).limit(1000);
         if (error) throw new Error(error.message);
@@ -186,6 +188,7 @@
     const reasons = { d8: [{ reason: "Looks like a scam asking for gift cards.", created_at: iso(3600e3) }, { reason: "Not a real need.", created_at: iso(2 * 3600e3) }] };
     let authCb = () => {};
     let demoCode = "DEMO";
+    let demoInvites = [];
     let demoMods = [{ email: "pastor@example.com", display_name: "Sample Pastor", added_at: iso(30 * DAY) }];
     const delay = (v) => new Promise((r) => setTimeout(() => r(v), 120));
     const view = () => rows
@@ -224,10 +227,17 @@
       listModerators: () => delay(demoMods.map((m) => ({ ...m, is_me: m.email === me.email }))),
       async addModerator(email) {
         const e = email.trim().toLowerCase();
-        if (!e.endsWith("@example.com")) throw new Error("No account uses that email. Ask them to create an account on the board first, then try again.");
         if (demoMods.some((m) => m.email === e)) throw new Error("That person is already a moderator.");
-        demoMods.push({ email: e, display_name: null, added_at: new Date().toISOString() }); return delay();
+        // In the demo, @example.com addresses "have accounts"; anything else gets an invitation.
+        if (!e.endsWith("@example.com")) {
+          demoInvites = demoInvites.filter((i) => i.email !== e);
+          demoInvites.push({ email: e, invited_at: new Date().toISOString(), expires_at: new Date(Date.now() + 14 * DAY).toISOString() });
+          return delay("invited");
+        }
+        demoMods.push({ email: e, display_name: null, added_at: new Date().toISOString() }); return delay("added");
       },
+      listModeratorInvites: () => delay(demoInvites.slice()),
+      async cancelModeratorInvite(email) { demoInvites = demoInvites.filter((i) => i.email !== email); return delay(); },
       async removeModerator(email) {
         if (demoMods.length <= 1) throw new Error("The board needs at least one moderator. Add someone else before removing this one.");
         demoMods = demoMods.filter((m) => m.email !== email);
@@ -685,10 +695,10 @@
   }
 
   // Moderators list, shown to moderators on the Review tab.
-  let modState = { list: undefined, draft: "", busy: false };
+  let modState = { list: undefined, invites: [], draft: "", busy: false };
   function loadModerators() {
     modState.list = null;
-    api.listModerators().then((l) => { modState.list = l || []; render(); }, (e) => { modState.list = []; toast(friendly(e)); render(); });
+    Promise.all([api.listModerators(), api.listModeratorInvites()]).then(([l, inv]) => { modState.list = l || []; modState.invites = inv || []; render(); }, (e) => { modState.list = []; modState.invites = []; toast(friendly(e)); render(); });
   }
   function moderatorsCard() {
     if (modState.list === undefined) loadModerators();
@@ -707,13 +717,36 @@
         modState.busy = false; loadModerators();
       }) : null
     ));
+    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    if (list != null) for (const i of modState.invites) {
+      rows.push(h("li", { class: "mod-invite" },
+        h("span", { class: "mod-who" },
+          h("span", { class: "mod-email", text: i.email }),
+          h("span", { class: "mod-pending", text: "Invited" }),
+          h("span", { class: "hint", text: " Sent " + day(i.invited_at) + " · expires " + day(i.expires_at) })),
+        h("span", { class: "row-actions" },
+          h("button", { class: "btn small quiet", type: "button", disabled: modState.busy, text: "Resend", onclick: async () => {
+            modState.busy = true; render();
+            try { await api.addModerator(i.email); toast("Invitation sent again. It now expires in 14 days."); } catch (e) { toast(friendly(e)); }
+            modState.busy = false; loadModerators();
+          } }),
+          confirmButton("Cancel invite", "Confirm cancel", "danger", async () => {
+            try { await api.cancelModeratorInvite(i.email); toast("Invitation canceled."); } catch (e) { toast(friendly(e)); }
+            loadModerators();
+          }))
+      ));
+    }
     const input = h("input", { id: "newModerator", type: "email", maxlength: "200", placeholder: "Their email address", "aria-label": "Email of the new moderator", autocomplete: "off", value: modState.draft });
     input.addEventListener("input", () => { modState.draft = input.value; });
     const add = async () => {
       const email = input.value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter their email address."); input.focus(); return; }
       modState.busy = true; render();
-      try { await api.addModerator(email); modState.draft = ""; toast("Moderator added."); }
+      try {
+        const result = await api.addModerator(email);
+        modState.draft = "";
+        toast(result === "invited" ? "No account uses that email yet, so we sent an invitation. They’ll become a moderator once they create an account." : "Moderator added.");
+      }
       catch (e) { toast(friendly(e)); }
       modState.busy = false; loadModerators();
     };
@@ -723,7 +756,7 @@
       h("ul", { class: "mod-list" }, rows),
       input,
       h("button", { class: "btn small", type: "button", disabled: modState.busy, onclick: add, text: modState.busy ? "Saving…" : "Add moderator" }),
-      h("span", { class: "hint", text: "They need an account on the board first. Moderators approve posts and testimonies, can change the church code, and get the board’s alert emails. All moderators are emailed when someone is added or removed." })
+      h("span", { class: "hint", text: "If they don’t have an account yet, they’ll get an email invitation with the church code; it expires after 14 days. Moderators approve posts and testimonies, can change the church code, and get the board’s alert emails. All moderators are emailed when someone is added or removed." })
     );
   }
 
@@ -906,6 +939,11 @@
 
   // ---------- Boot ----------
   render();
+  // Links in moderator invitation emails end in #signup: open "Create an account".
+  if (location.hash === "#signup") {
+    api.me().then((m) => { if (!m.signedIn) { openPanel("signInPanel"); setAuthMode("signup"); } }, () => {});
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  }
   api.onAuth((event) => {
     if (event === "PASSWORD_RECOVERY") showNewPassword();
     refresh();

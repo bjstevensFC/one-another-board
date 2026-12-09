@@ -69,7 +69,7 @@ Supabase's built-in email sender only sends a handful of sign-in emails per hour
    ```
 3. Reload the site. You'll see **Moderator** next to your name and a **Review** tab.
 
-After that, you can add and remove moderators on the site: open the **Review** tab and use the **Moderators** section (needs `supabase/updates/2026-12-09-manage-moderators.sql`). The person needs an account on the board first. All moderators get an email whenever someone is added or removed, and the last moderator can't be removed.
+After that, you can add and remove moderators on the site: open the **Review** tab and use the **Moderators** section (needs `supabase/updates/2026-12-09-manage-moderators.sql`). If the person doesn't have an account yet, they get an email invitation with the church code and become a moderator once they create and confirm an account with that address; invitations expire after 14 days (needs `supabase/updates/2026-12-09-moderator-invites.sql`). All moderators get an email whenever someone is added or removed, and the last moderator can't be removed.
 
 You can also do it in SQL: `delete from public.moderators where user_id = (select id from auth.users where email = '...');` removes one.
 

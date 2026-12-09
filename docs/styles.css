@@ -332,3 +332,5 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
 .mod-who { overflow-wrap: anywhere; }
 .mod-email { color: var(--muted); font-size: 14px; }
 .mod-you { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--link); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
+.mod-pending { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--need); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
+.mod-invite .hint { font-size: 13px; }
