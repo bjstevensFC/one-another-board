@@ -339,3 +339,15 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
 .form-tip.edit-note { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 8%, var(--surface)); }
 .kinds[hidden] { display: none; }
 .review-note { margin: 0; font-size: 14px; border-left: 3px solid var(--danger); padding: 4px 10px; background: color-mix(in srgb, var(--danger) 7%, transparent); border-radius: 4px; }
+
+/* Account panel, members-only badge, single-post bar, block button */
+.account-check { font-size: 15px; color: var(--ink); }
+.account-check input { width: 18px; height: 18px; accent-color: var(--link); }
+.danger-zone { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; justify-items: start; }
+.danger-zone h3 { font-size: 16px; margin: 0; }
+.danger-zone .hint { margin: 0; }
+.danger-zone .btn { color: var(--danger); border-color: var(--danger); }
+.fact.members { background: color-mix(in srgb, var(--heading) 10%, transparent); font-weight: 700; }
+.focus-bar { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 16px; font-size: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.focus-bar[hidden] { display: none; }
+.btn.danger-bg { background: var(--danger); border-color: var(--danger); color: #fff; }

@@ -104,7 +104,7 @@
         const { data: { session } } = await sb.auth.getSession();
         if (!session) return { signedIn: false };
         const info = await rpc("get_me");
-        return { signedIn: true, email: session.user.email, displayName: info && info.display_name, isModerator: !!(info && info.is_moderator) };
+        return { signedIn: true, email: session.user.email, displayName: info && info.display_name, isModerator: !!(info && info.is_moderator), digest: !!(info && info.digest), blocked: !!(info && info.blocked) };
       },
       async signIn(email, code) {
         // The church code only matters if this email is new; existing accounts ignore it.
@@ -154,13 +154,21 @@
         p_area: p.area || null, p_rate: p.rate || null, p_contact: p.contact || null, p_hide_name: !!p.hide_name,
         p_website: p.website || null, p_expires_at: p.expires_at || null,
         ...(p.tags && p.tags.length ? { p_tags: p.tags } : {}),
+        ...(p.members_only ? { p_members_only: true } : {}),
       }),
       setStatus: (id, status, note) => rpc("set_post_status", { p_id: id, p_status: status, ...(note ? { p_note: note } : {}) }),
       update: (p) => rpc("update_post", {
         p_id: p.id, p_title: p.title, p_body: p.body || "", p_category: p.category || null, p_trade: p.trade || null,
         p_area: p.area || null, p_rate: p.rate || null, p_contact: p.contact || null, p_hide_name: !!p.hide_name,
         p_website: p.website || null, p_expires_at: p.expires_at || null, p_tags: p.tags || [],
+        p_members_only: !!p.members_only,
       }),
+      blockUser: (postId, reason) => rpc("block_user", { p_post_id: postId, p_reason: reason || null }),
+      listBlocked: () => rpc("list_blocked"),
+      unblockUser: (email) => rpc("unblock_user", { p_email: email }),
+      setDigest: (on) => rpc("set_digest", { p_on: !!on }),
+      unsubscribe: (token) => rpc("unsubscribe_digest", { p_token: token }),
+      async deleteAccount() { await rpc("delete_my_account"); await sb.auth.signOut(); },
       setTestimony: (id, text, share) => rpc("set_testimony", { p_id: id, p_text: text || "", p_share: !!share }),
       reviewTestimony: (id, approve) => rpc("review_testimony", { p_id: id, p_approve: !!approve }),
       renew: (id) => rpc("renew_post", { p_id: id }),
@@ -182,7 +190,7 @@
       { ...base, id: "d1", kind: "prayer", title: "Sample: Healing for my dad after heart surgery", body: "He’s home now but recovery is slow. Pray for strength for him and patience for my mom, who is caring for him.", author_name: "Sample member", status: "open", created_at: iso(3 * 3600e3), expires_at: iso(-57 * DAY), prayer_count: 14 },
       { ...base, id: "d2", kind: "need", title: "Sample: Rides to chemo on Tuesday mornings", body: "Appointments are at 9:00 at the regional cancer center for the next six weeks.", category: "Rides", area: "Eastside", contact: "555-0142", author_name: "Sample member", status: "open", created_at: iso(DAY), expires_at: iso(-59 * DAY) },
       { ...base, id: "d3", kind: "skill", title: "Sample: Licensed electrician", body: "Panel upgrades, outlets, lighting and troubleshooting. Licensed and insured, 15 years experience.", trade: "Electrical", area: "Within 25 miles", rate: "Free estimates", contact: "electric@example.com", website: "https://www.example.com/", author_name: "Sample tradesperson", status: "open", created_at: iso(2 * DAY), expires_at: iso(-58 * DAY) },
-      { ...base, id: "d4", kind: "prayer", title: "Sample: A new job after a layoff", body: "", author_name: null, hide_name: true, status: "open", created_at: iso(4 * DAY), expires_at: iso(-56 * DAY), prayer_count: 6, tags: ["Urgent", "Work & finances"] },
+      { ...base, id: "d4", kind: "prayer", title: "Sample: A new job after a layoff", body: "", author_name: null, hide_name: true, status: "open", created_at: iso(4 * DAY), expires_at: iso(-56 * DAY), prayer_count: 6, tags: ["Urgent", "Work & finances"], members_only: true },
       { ...base, id: "d10", kind: "prayer", title: "Sample: Safe travel for our mission team", body: "Twelve of us flying out Friday.", author_name: "Sample member", status: "closed", created_at: iso(9 * DAY), expires_at: iso(-51 * DAY), prayer_count: 11, tags: ["Praise & thanksgiving"] },
       { ...base, id: "d5", kind: "skill", title: "Sample: Math and reading tutor", body: "Retired teacher. Grades 2–8, in person or online.", trade: "Tutoring", area: "Online or church library", rate: "$25/hr", contact: "555-0177", author_name: "Sample tradesperson", status: "open", created_at: iso(6 * DAY), expires_at: iso(-54 * DAY) },
       { ...base, id: "d6", kind: "need", title: "Sample: Meals for a family with a new baby", body: "Two dinners a week for the next three weeks would be a huge help.", category: "Meals", area: "Northside", contact: "555-0108", author_name: "Sample member", status: "closed", created_at: iso(12 * DAY), expires_at: iso(-48 * DAY), testimony: "Sample: Six families signed up within a day, and we had dinners covered for all three weeks. Thank you for loving us so well!", testimony_status: "approved", testimony_share: true },
@@ -194,10 +202,11 @@
     let authCb = () => {};
     let demoCode = "DEMO";
     let demoInvites = [];
+    let demoBlocked = [];
     let demoMods = [{ email: "pastor@example.com", display_name: "Sample Pastor", added_at: iso(30 * DAY) }];
     const delay = (v) => new Promise((r) => setTimeout(() => r(v), 120));
     const view = () => rows
-      .filter((r) => me.isModerator || r.is_mine || (["open", "closed"].includes(r.status) && !r.expired))
+      .filter((r) => me.isModerator || r.is_mine || (["open", "closed"].includes(r.status) && !r.expired && (!r.members_only || me.signedIn)))
       .map((r) => ({
         ...r,
         author_name: r.hide_name && !r.is_mine && !me.isModerator ? null : (r.is_mine ? me.displayName : r.author_name),
@@ -242,6 +251,22 @@
         demoMods.push({ email: e, display_name: null, added_at: new Date().toISOString() }); return delay("added");
       },
       listModeratorInvites: () => delay(demoInvites.slice()),
+      async blockUser(postId, reason) {
+        const r = find(postId);
+        if (r.is_mine) throw new Error("Moderators can't be blocked. Remove them as a moderator first.");
+        demoBlocked.push({ email: "member" + postId + "@example.com", display_name: r.author_name || "A member", blocked_at: new Date().toISOString(), reason: reason || null });
+        rows.filter((x) => x.author_name === r.author_name && ["open", "pending"].includes(x.status)).forEach((x) => { x.status = "rejected"; x.review_note = x.review_note || "Removed by a moderator."; });
+        return delay();
+      },
+      listBlocked: () => delay(demoBlocked.slice()),
+      async unblockUser(email) { demoBlocked = demoBlocked.filter((b) => b.email !== email); return delay(); },
+      async setDigest(on) { me.digest = !!on; return delay(); },
+      async unsubscribe() { return delay(true); },
+      async deleteAccount() {
+        if (me.isModerator && demoMods.length <= 1) throw new Error("You’re the only moderator. Add another moderator before deleting your account.");
+        rows = rows.filter((r) => !r.is_mine); demoMods = demoMods.filter((m) => m.email !== me.email);
+        me = { signedIn: false }; setTimeout(authCb, 0); return delay();
+      },
       async cancelModeratorInvite(email) { demoInvites = demoInvites.filter((i) => i.email !== email); return delay(); },
       async removeModerator(email) {
         if (demoMods.length <= 1) throw new Error("The board needs at least one moderator. Add someone else before removing this one.");
@@ -357,7 +382,7 @@
       const [me, rows] = await Promise.all([api.me(), api.list()]);
       S.me = me; S.rows = rows; S.loaded = true;
       if (!BOARD_TABS.includes(S.tab) && !(S.tab === "mine" && me.signedIn) && !(S.tab === "review" && me.isModerator)) S.tab = "all";
-      if (!me.isModerator) { modState.list = undefined; codeState.value = undefined; }
+      if (!me.isModerator) { modState.list = undefined; codeState.value = undefined; blockState.list = undefined; }
       applyReviewIntent(me);
       applyMineIntent(me);
       showError("");
@@ -374,7 +399,7 @@
   // ---------- Panels ----------
   function openPanel(id) {
     if (id === "signInPanel" && $("#signInPanel").hidden) setAuthMode("signin");
-    ["signInPanel", "newPasswordPanel", "namePanel", "composer"].forEach((p) => { $("#" + p).hidden = p !== id; });
+    ["signInPanel", "newPasswordPanel", "namePanel", "composer", "accountPanel"].forEach((p) => { $("#" + p).hidden = p !== id; });
     const first = $("#" + id).querySelector("input, textarea");
     if (first) first.focus();
   }
@@ -391,6 +416,7 @@
     if (!me.displayName && $("#newPasswordPanel").hidden) { if ($("#namePanel").hidden) openPanel("namePanel"); }
     box.append(
       h("span", { class: "who" }, "Signed in as ", h("b", { text: me.displayName || me.email || "you" }), me.isModerator ? " · Moderator" : ""),
+      h("button", { class: "btn on-band small", type: "button", onclick: () => { $("#accountPanel").hidden ? openAccount() : closePanel("accountPanel"); }, text: "Account" }),
       h("button", { class: "btn on-band small", type: "button", onclick: () => act(() => api.signOut(), "Signed out."), text: "Sign out" })
     );
     if (me.displayName) box.append(h("button", { class: "btn on-band primary", type: "button", onclick: () => { $("#composer").hidden ? openComposer() : closePanel("composer"); }, text: "+ Post to the board" }));
@@ -519,6 +545,29 @@
     finally { $("#newPwBtn").disabled = false; }
   });
 
+  // ---------- Account panel: weekly email, name, delete account ----------
+  function openAccount() {
+    $("#digestToggle").checked = !!S.me.digest;
+    $("#blockedNote").hidden = !S.me.blocked;
+    $("#deleteMsg").textContent = "";
+    openPanel("accountPanel");
+  }
+  $("#digestToggle").addEventListener("change", async (e) => {
+    const on = e.target.checked;
+    if (!(await act(() => api.setDigest(on), on ? "You’ll get new prayer requests by email each Monday." : "Weekly prayer email turned off."))) e.target.checked = !on;
+  });
+  $("#changeName").addEventListener("click", () => { $("#nameInput").value = S.me.displayName || ""; openPanel("namePanel"); });
+  const deleteBtn = confirmButton("Delete my account", "Yes, permanently delete it", "danger", async () => {
+    try {
+      await api.deleteAccount();
+      closePanel("accountPanel");
+      toast("Your account and everything you posted have been deleted.");
+      await refresh();
+    } catch (e) { $("#deleteMsg").textContent = friendly(e); $("#deleteMsg").classList.add("bad"); }
+  });
+  deleteBtn.classList.remove("quiet");
+  $("#deleteSlot").replaceWith(deleteBtn);
+
   $("#nameForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const name = $("#nameInput").value.trim(), msg = $("#nameMsg");
@@ -566,6 +615,7 @@
     set("#f-title", r.title); set("#f-body", r.body);
     if (r.kind === "prayer") {
       $("#f-hide").checked = !!r.hide_name;
+      $("#f-members").checked = !!r.members_only;
       document.querySelectorAll("#f-tags input").forEach((c) => { c.checked = (r.tags || []).includes(c.value); });
     }
     if (r.kind === "need") { set("#f-category", r.category); set("#f-area", r.area); set("#f-contact", r.contact); }
@@ -617,6 +667,7 @@
     if (!$("#ackPost").checked) return fail("Please read “How this board works” and check the box to agree.", "#ackPost");
     if (kind === "prayer") {
       p.hide_name = $("#f-hide").checked;
+      p.members_only = $("#f-members").checked;
       p.tags = [...document.querySelectorAll('#f-tags input:checked')].map((c) => c.value);
     }
     if (kind === "need") {
@@ -655,7 +706,25 @@
   });
 
   // ---------- Toolbar ----------
-  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { S.tab = b.dataset.tab; saveView(); render(); }));
+  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { S.tab = b.dataset.tab; showAll(); saveView(); render(); }));
+
+  // ---------- Links to a single post (#post-<id>) ----------
+  const postLink = (id) => location.origin + location.pathname + "#post-" + id;
+  function readPostHash() { const m = /^#post-([0-9a-z-]+)$/i.exec(location.hash); S.focus = m ? m[1] : null; }
+  function showAll() {
+    if (!S.focus) return;
+    S.focus = null;
+    if (/^#post-/.test(location.hash)) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+  }
+  readPostHash();
+  window.addEventListener("hashchange", () => { if (/^#post-/.test(location.hash)) { readPostHash(); render(); window.scrollTo(0, $("#board").offsetTop - 20); } });
+  $("#showAllPosts").addEventListener("click", () => { showAll(); render(); });
+  async function sharePost(r, btn) {
+    const url = postLink(r.id);
+    try { await navigator.clipboard.writeText(url); toast("Link copied. Paste it in a text or email."); }
+    catch (e) { window.prompt("Copy this link:", url); }
+    if (btn) { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy link"; }, 2000); }
+  }
   $("#search").addEventListener("input", (e) => { S.q = e.target.value.trim().toLowerCase(); render(); });
   $("#tradeFilter").addEventListener("change", (e) => { S.trade = e.target.value; render(); });
   $("#tagFilter").addEventListener("change", (e) => { S.tag = e.target.value; render(); });
@@ -703,16 +772,23 @@
     }
 
     let list;
-    if (S.tab === "review") list = rows.filter(needsReview);
+    $("#focusBar").hidden = !S.focus;
+    if (S.focus) list = rows.filter((r) => r.id === S.focus);
+    else if (S.tab === "review") list = rows.filter(needsReview);
     else if (S.tab === "mine") list = rows.filter((r) => r.is_mine);
     else list = rows.filter((r) => onBoard(r) && (S.showClosed || r.status === "open" || hasTestimony(r) || answered(r)) && (S.tab === "all" || r.kind === S.tab) && (S.tab !== "skill" || !S.trade || r.trade === S.trade) && (S.tab !== "prayer" || !S.tag || (r.tags || []).includes(S.tag)));
-    if (S.q) list = list.filter((r) => [r.title, r.body, r.trade, r.category, r.area, r.testimony, ...(r.tags || [])].some((f) => f && f.toLowerCase().includes(S.q)));
+    if (S.q && !S.focus) list = list.filter((r) => [r.title, r.body, r.trade, r.category, r.area, r.testimony, ...(r.tags || [])].some((f) => f && f.toLowerCase().includes(S.q)));
     const rank = (r) => (r.status === "closed" ? 1 : 0);
     list.sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at)));
 
     renderReviewTools();
     const board = $("#board");
     if (!S.loaded) { board.replaceChildren(empty("Loading posts…", "Gathering prayer requests, needs and trades.")); return; }
+    if (!list.length && S.focus) {
+      board.replaceChildren(empty("This post isn’t available",
+        S.me.signedIn ? "It may have been removed, answered and taken down, or it’s still waiting for review." : "It may have been removed or taken down, or it may be for members only. Try signing in."));
+      return;
+    }
     if (!list.length) {
       const msgs = {
         all: ["The board is empty for now", "Be the first to share a prayer request, ask for help, or list the trade work you do."],
@@ -768,7 +844,7 @@
         h("button", { class: "btn small", type: "button", disabled: codeState.value == null, onclick: () => { codeState.editing = true; render(); }, text: "Change code" })
       );
     }
-    box.replaceChildren(card, moderatorsCard());
+    box.replaceChildren(card, moderatorsCard(), blockedCard());
   }
 
   // Moderators list, shown to moderators on the Review tab.
@@ -777,6 +853,31 @@
     modState.list = null;
     Promise.all([api.listModerators(), api.listModeratorInvites()]).then(([l, inv]) => { modState.list = l || []; modState.invites = inv || []; render(); }, (e) => { modState.list = []; modState.invites = []; toast(friendly(e)); render(); });
   }
+  // Blocked accounts, shown to moderators on the Review tab.
+  let blockState = { list: undefined };
+  function loadBlocked() {
+    blockState.list = null;
+    api.listBlocked().then((l) => { blockState.list = l || []; render(); }, () => { blockState.list = []; render(); });
+  }
+  function blockedCard() {
+    if (blockState.list === undefined) loadBlocked();
+    const list = blockState.list || [];
+    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return h("div", { class: "code-card mods-card" },
+      h("b", { text: "Blocked accounts" }),
+      list.length
+        ? h("ul", { class: "mod-list" }, list.map((b) => h("li", {},
+            h("span", { class: "mod-who" },
+              h("b", { text: b.display_name || "(no name)" }), " ", h("span", { class: "mod-email", text: b.email }),
+              h("span", { class: "hint", text: " Blocked " + day(b.blocked_at) + (b.reason ? " · " + b.reason : "") })),
+            confirmButton("Unblock", "Confirm unblock", "", async () => {
+              try { await api.unblockUser(b.email); toast("Unblocked. They can post again."); } catch (e) { toast(friendly(e)); }
+              loadBlocked();
+            }))))
+        : h("span", { class: "hint", text: blockState.list == null ? "Loading…" : "No blocked accounts. To block someone, use “Block poster” on one of their posts." })
+    );
+  }
+
   function moderatorsCard() {
     if (modState.list === undefined) loadModerators();
     const list = modState.list;
@@ -842,6 +943,11 @@
       withButton ? h("button", { class: "btn primary", type: "button", onclick: openComposer, text: "+ Post to the board" }) : null);
   }
 
+  function blockButton(r) {
+    if (r.is_mine) return null;
+    return h("button", { class: "btn small quiet danger", type: "button", onclick: () => { S.blocking = r.id; render(); setTimeout(() => { const i = $("#block-" + r.id); if (i) i.focus(); }, 0); }, text: "Block poster" });
+  }
+
   function confirmButton(label, confirmLabel, cls, onConfirm) {
     const b = h("button", { class: "btn small quiet " + (cls || ""), type: "button", text: label });
     let armed = null;
@@ -887,6 +993,7 @@
       h("div", { class: "eyebrow" }, h("span", { class: "kind-label", text: K.label }), stamp),
       h("h3", { text: r.title }),
       r.body ? h("p", { class: "body", text: r.body }) : null,
+      r.members_only ? h("div", { class: "facts" }, h("span", { class: "fact members", text: "🔒 Members only" })) : null,
       r.kind === "prayer" && r.tags && r.tags.length
         ? h("div", { class: "facts tags" }, r.tags.map((t) => h("span", { class: "fact tag" + (t === "Urgent" ? " urgent" : ""), text: t })))
         : null,
@@ -943,6 +1050,7 @@
       actions.push(h("button", { class: "btn small quiet ok", type: "button", onclick: () => act(() => api.setStatus(r.id, "open"), r.status === "pending" ? "Approved." : "Kept on the board."), text: r.status === "pending" ? "Approve" : "Keep" }));
       if (r.status === "pending") actions.push(h("button", { class: "btn small quiet danger", type: "button", onclick: () => { S.declining = r.id; render(); setTimeout(() => { const i = $("#decline-" + r.id); if (i) i.focus(); }, 0); }, text: "Decline" }));
       actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")));
+      actions.push(blockButton(r));
     } else if (reviewing && testimonyPending(r)) {
       actions.push(h("button", { class: "btn small quiet ok", type: "button", onclick: () => act(() => api.reviewTestimony(r.id, true), "Testimony approved."), text: "Approve testimony" }));
       actions.push(h("button", { class: "btn small quiet danger", type: "button", onclick: () => act(() => api.reviewTestimony(r.id, false), "Testimony not approved."), text: "Decline testimony" }));
@@ -955,13 +1063,31 @@
       if (r.status !== "rejected" && (r.expired || daysLeft < 14)) actions.push(h("button", { class: "btn small quiet", type: "button", onclick: () => act(() => api.renew(r.id), "Renewed for 60 days."), text: "Renew" }));
       actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")));
     } else if (me.signedIn) {
-      if (me.isModerator) actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")));
+      if (me.isModerator) actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")), blockButton(r));
       else if (r.i_reported) actions.push(h("span", { class: "when", text: "Reported" }));
       else actions.push(h("button", { class: "btn small quiet", type: "button", onclick: () => { S.reporting = r.id; render(); }, text: "Report" }));
     }
 
+    // Anyone can copy a link to a post that's on the board.
+    if ((r.status === "open" || r.status === "closed") && !r.expired && !reviewing) {
+      const share = h("button", { class: "btn small quiet", type: "button", text: "Copy link" });
+      share.addEventListener("click", () => sharePost(r, share));
+      actions.unshift(share);
+    }
+
     const strip = [];
     if (left.length || actions.length) strip.push(h("div", { class: "tear" }, h("div", { class: "tear-left" }, left), actions.length ? h("div", { class: "row-actions" }, actions) : null));
+
+    // Block form (moderators)
+    if (S.blocking === r.id) {
+      const input = h("input", { id: "block-" + r.id, maxlength: "300", placeholder: "Reason, for other moderators (optional)", "aria-label": "Reason for blocking" });
+      strip.push(h("div", { class: "tear" }, h("div", { class: "report-box" },
+        h("p", { class: "hint", text: "Blocking takes down this person’s open and waiting posts and stops them from posting, praying along or reporting. They aren’t emailed. You can unblock them on the Review tab." }),
+        input, h("div", { class: "btn-row" },
+        h("button", { class: "btn small primary danger-bg", type: "button", onclick: async () => { S.blocking = null; if (await act(() => api.blockUser(r.id, input.value.trim()), "Account blocked.")) loadBlocked(); }, text: "Block account" }),
+        h("button", { class: "btn small quiet", type: "button", onclick: () => { S.blocking = null; render(); }, text: "Cancel" })
+      ))));
+    }
 
     // Decline form (moderators): the optional reason is emailed to the poster.
     if (S.declining === r.id) {
@@ -1030,6 +1156,13 @@
   // ---------- Boot ----------
   render();
   // Links in moderator invitation emails end in #signup: open "Create an account".
+  // Unsubscribe links in the weekly prayer email end in #unsubscribe-<token>.
+  const unsub = /^#unsubscribe-([0-9a-f-]{36})$/i.exec(location.hash);
+  if (unsub) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    api.unsubscribe(unsub[1]).then((ok) => toast(ok ? "Done. You won’t get the weekly prayer email anymore." : "You’re already unsubscribed from the weekly prayer email."),
+      () => toast("Sorry, that unsubscribe link didn’t work. Sign in and use Account to turn the email off."));
+  }
   if (location.hash === "#signup") {
     api.me().then((m) => { if (!m.signedIn) { openPanel("signInPanel"); setAuthMode("signup"); } }, () => {});
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
@@ -1039,5 +1172,5 @@
     refresh();
   });
   refresh();
-  setInterval(() => { if (!document.hidden && !S.reporting && !S.declining && !S.testifying && !S.editing && !codeState.editing && !modState.draft && $("#composer").hidden) refresh(); }, 60000);
+  setInterval(() => { if (!document.hidden && !S.reporting && !S.declining && !S.blocking && !S.testifying && !S.editing && !codeState.editing && !modState.draft && $("#composer").hidden) refresh(); }, 60000);
 })();

@@ -12,6 +12,7 @@ A public community bulletin board for prayer requests, needs, and trades for hir
 - **Answered prayers stay up.** When someone marks a prayer request answered, it stays on the board in green (until it expires) instead of disappearing, and moderators get an email. (See `supabase/updates/2026-12-09-answered-prayer-alerts.sql`.)
 - **Emails to posters.** Posters get an email when a moderator approves or declines their post (moderators can add a reason when declining) or their testimony, and a reminder 3 days before an open post comes down, with a link to renew it. (See `supabase/updates/2026-12-10-poster-emails.sql`.)
 - **Editing posts.** Authors can edit their own posts from "My posts." Edited posts go back to a moderator for review; declined posts can be fixed and sent again. (See `supabase/updates/2026-12-10-edit-posts.sql`.)
+- **Accounts and privacy.** Moderators can block an account from a post ("Block poster") and unblock it on the Review tab. Anyone can delete their own account and everything they posted from **Account**, and turn on a weekly Monday email of new prayer requests (with a one-click unsubscribe link). Prayer requests can be marked **Members only** so only signed-in people see them. Every post has a **Copy link** button for sharing a single post. (See `supabase/updates/2026-12-10-accounts-and-privacy.sql`.)
 - **Testimonies.** When someone marks a prayer answered or a need met, they are invited to share a testimony, with a checkbox to let Follow Church share it publicly (in a service, newsletter or social media post). A moderator approves each testimony on the Review tab before it appears; moderators can see on the card whether sharing is OK. Answered prayers and met needs with an approved testimony stay on the board. (See `supabase/updates/2026-11-19-testimonies.sql`.)
 - Prayer requests can hide the poster's name from other readers. Moderators can still see it.
 
@@ -118,6 +119,4 @@ Then visit http://localhost:8642.
 
 ## Ideas for later
 - Email the poster when someone prays for their request or responds to a need.
-- A weekly email digest of new prayer requests.
-- "Members only" prayer requests, using Planning Center to confirm membership.
 - Sign in with Google.

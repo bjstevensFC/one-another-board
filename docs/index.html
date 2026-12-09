@@ -31,7 +31,7 @@
   <details class="guide" id="guide">
     <summary>How this board works</summary>
     <ul>
-      <li><strong>Who can see this board:</strong> Anyone with the link can read the posts, including prayer requests and testimonies, so share only what you’re comfortable with anyone reading. Only people with an account can post, pray along, or see contact details, and creating an account takes a code you can get at Follow Church.</li>
+      <li><strong>Who can see this board:</strong> Anyone with the link can read the posts, including prayer requests and testimonies, so share only what you’re comfortable with anyone reading. When you share a prayer request, you can mark it “Members only” so only people who are signed in can see it. Only people with an account can post, pray along, or see contact details, and creating an account takes a code you can get at Follow Church.</li>
       <li>A moderator reviews every post before it appears. If something looks wrong, use “Report” on the post.</li>
       <li>Please ask before sharing someone else’s prayer request or personal situation.</li>
       <li>Tradespeople list themselves. The church does not vet, license or guarantee their work, so ask for references and get estimates in writing.</li>
@@ -107,6 +107,23 @@
     <p class="form-msg" id="nameMsg" role="alert"></p>
   </section>
 
+  <!-- Account -->
+  <section class="panel" id="accountPanel" hidden aria-labelledby="accountTitle">
+    <h2 id="accountTitle">Your account</h2>
+    <p class="form-tip" id="blockedNote" hidden><strong>Your account is blocked from posting.</strong> You can still read the board. If you think this is a mistake, please contact the church office.</p>
+    <div class="stack">
+      <label class="check account-check"><input type="checkbox" id="digestToggle"> Email me new prayer requests once a week (Mondays)</label>
+      <div><button type="button" class="btn small" id="changeName">Change my name</button></div>
+      <div class="danger-zone">
+        <h3>Delete my account</h3>
+        <p class="hint">This permanently deletes your account and everything you’ve posted, including prayer requests, needs, listings and testimonies. It can’t be undone.</p>
+        <span id="deleteSlot"></span>
+        <p class="form-msg" id="deleteMsg" role="alert"></p>
+      </div>
+      <div class="btn-row"><button type="button" class="btn quiet" data-close="accountPanel">Close</button></div>
+    </div>
+  </section>
+
   <!-- Composer -->
   <section class="panel" id="composer" hidden aria-labelledby="composeTitle">
     <h2 id="composeTitle">What would you like to post?</h2>
@@ -175,6 +192,7 @@
           <span class="hint">Choose any that fit. People can filter prayer requests by topic.</span>
         </fieldset>
         <label class="check" data-for="prayer"><input type="checkbox" id="f-hide"> Show my name as “A member of the Follow Church community”</label>
+        <label class="check" data-for="prayer"><input type="checkbox" id="f-members"> Members only: hide this request from people who aren’t signed in</label>
         <div class="ack">
           <details class="ack-guide"><summary>Read “How this board works”</summary><div class="ack-list"></div></details>
           <label class="check"><input type="checkbox" id="ackPost"> I have read and agree to “How this board works.”</label>
@@ -210,6 +228,7 @@
   </div>
 
   <div id="reviewTools" hidden></div>
+  <div class="focus-bar" id="focusBar" hidden>Showing one post. <button type="button" class="link-btn" id="showAllPosts">Show all posts</button></div>
   <main class="board" id="board" aria-live="polite"></main>
 
 </div>
