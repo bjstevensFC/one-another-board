@@ -4,7 +4,7 @@
 # under the run's "Artifacts" on the Actions tab.
 #
 # Needs two repository secrets (Settings → Secrets and variables → Actions):
-#   SUPABASE_DB_URL     Supabase → Connect → "Session pooler" connection string, with your
+#   SUPABASE_DB_URL     Supabase → Connect → Direct → Session pooler connection string, with your
 #                       database password filled in
 #   BACKUP_PASSPHRASE   a long passphrase you keep somewhere safe; you need it to open a backup
 # See "Backups" in README.md for how to open and restore one.

@@ -85,7 +85,7 @@ Supabase pauses free projects after about a week with no activity, and the board
 The free Supabase plan doesn't keep backups you can download, so a GitHub Action (`.github/workflows/weekly-backup.yml`) saves one every Sunday. It holds the board's tables and the accounts. Because this repository is public and the backup includes people's emails and posts, it's **encrypted with your passphrase** before it's saved. Each backup is kept for 90 days, under **Artifacts** on that week's run in the repository's **Actions** tab.
 
 **One-time setup** (in GitHub: the repository → **Settings → Secrets and variables → Actions → New repository secret**):
-1. `SUPABASE_DB_URL`: in Supabase, click **Connect**, choose **Session pooler**, and copy the connection string. Replace `[YOUR-PASSWORD]` with your database password. If you don't know it, reset it under **Project Settings → Database**; that doesn't affect the board.
+1. `SUPABASE_DB_URL`: in Supabase, click **Connect** at the top, choose **Direct** ("Connection string"), then under **Connection Method** choose **Session pooler**, and copy the connection string. Replace `[YOUR-DATABASE-PASSWORD]` with your database password. If you don't know it, reset it under **Project Settings → Database**; that doesn't affect the board.
 2. `BACKUP_PASSPHRASE`: a long passphrase. Save it in your password manager. **Without it, the backups can't be opened.**
 3. On the **Actions** tab, open **Weekly backup** and click **Run workflow** to make the first backup.
 
