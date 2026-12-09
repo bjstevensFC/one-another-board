@@ -311,3 +311,7 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
 /* Tip shown at the top of the Needs form */
 .form-tip { margin: 0; font-size: 15px; line-height: 1.45; border-left: 4px solid var(--need); border-radius: 8px; padding: 10px 14px; background: color-mix(in srgb, var(--need) 9%, var(--surface)); }
 .form-tip[hidden] { display: none; }
+
+/* Prayer request topic tags */
+.fact.tag.urgent { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 700; }
+#f-tags .check.urgent { color: var(--danger); font-weight: 700; }

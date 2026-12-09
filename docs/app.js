@@ -12,6 +12,8 @@
     skill:  { label: "Trade for hire", closed: "Not taking work", close: "Pause listing", reopen: "Resume listing", titleLabel: "Your business or name", bodyLabel: "What you do", titlePh: "e.g. Ruiz Family Electric", submit: "List my trade" },
     free:   { label: "Freecycle", closed: "Claimed", close: "Mark claimed", reopen: "Available again", titleLabel: "Item you want to give away", bodyLabel: "Details", titlePh: "e.g. Kids’ bike", bodyPh: "Size, condition, anything people should know", submit: "Post item" },
   };
+  // Topic tags on prayer requests (same list as create_post in the database)
+  const PRAYER_TAGS = ["Urgent", "Health & healing", "Family & relationships", "Work & finances", "Grief & loss", "Guidance & decisions", "Faith & spiritual growth", "Praise & thanksgiving"];
   const BOARD_TABS = ["all", "prayer", "need", "skill", "free"];
   const DAY = 86400000;
 
@@ -146,6 +148,7 @@
         p_kind: p.kind, p_title: p.title, p_body: p.body || "", p_category: p.category || null, p_trade: p.trade || null,
         p_area: p.area || null, p_rate: p.rate || null, p_contact: p.contact || null, p_hide_name: !!p.hide_name,
         p_website: p.website || null, p_expires_at: p.expires_at || null,
+        ...(p.tags && p.tags.length ? { p_tags: p.tags } : {}),
       }),
       setStatus: (id, status) => rpc("set_post_status", { p_id: id, p_status: status }),
       setTestimony: (id, text, share) => rpc("set_testimony", { p_id: id, p_text: text || "", p_share: !!share }),
@@ -169,7 +172,7 @@
       { ...base, id: "d1", kind: "prayer", title: "Sample: Healing for my dad after heart surgery", body: "He’s home now but recovery is slow. Pray for strength for him and patience for my mom, who is caring for him.", author_name: "Sample member", status: "open", created_at: iso(3 * 3600e3), expires_at: iso(-57 * DAY), prayer_count: 14 },
       { ...base, id: "d2", kind: "need", title: "Sample: Rides to chemo on Tuesday mornings", body: "Appointments are at 9:00 at the regional cancer center for the next six weeks.", category: "Rides", area: "Eastside", contact: "555-0142", author_name: "Sample member", status: "open", created_at: iso(DAY), expires_at: iso(-59 * DAY) },
       { ...base, id: "d3", kind: "skill", title: "Sample: Licensed electrician", body: "Panel upgrades, outlets, lighting and troubleshooting. Licensed and insured, 15 years experience.", trade: "Electrical", area: "Within 25 miles", rate: "Free estimates", contact: "electric@example.com", website: "https://www.example.com/", author_name: "Sample tradesperson", status: "open", created_at: iso(2 * DAY), expires_at: iso(-58 * DAY) },
-      { ...base, id: "d4", kind: "prayer", title: "Sample: A new job after a layoff", body: "", author_name: null, hide_name: true, status: "open", created_at: iso(4 * DAY), expires_at: iso(-56 * DAY), prayer_count: 6 },
+      { ...base, id: "d4", kind: "prayer", title: "Sample: A new job after a layoff", body: "", author_name: null, hide_name: true, status: "open", created_at: iso(4 * DAY), expires_at: iso(-56 * DAY), prayer_count: 6, tags: ["Urgent", "Work & finances"] },
       { ...base, id: "d5", kind: "skill", title: "Sample: Math and reading tutor", body: "Retired teacher. Grades 2–8, in person or online.", trade: "Tutoring", area: "Online or church library", rate: "$25/hr", contact: "555-0177", author_name: "Sample tradesperson", status: "open", created_at: iso(6 * DAY), expires_at: iso(-54 * DAY) },
       { ...base, id: "d6", kind: "need", title: "Sample: Meals for a family with a new baby", body: "Two dinners a week for the next three weeks would be a huge help.", category: "Meals", area: "Northside", contact: "555-0108", author_name: "Sample member", status: "closed", created_at: iso(12 * DAY), expires_at: iso(-48 * DAY), testimony: "Sample: Six families signed up within a day, and we had dinners covered for all three weeks. Thank you for loving us so well!", testimony_status: "approved", testimony_share: true },
       { ...base, id: "d7", kind: "skill", title: "Sample: Lawn care and leaf cleanup", body: "Weekly mowing, fall cleanup, small landscaping jobs.", trade: "Landscaping & lawn", area: "Westside", contact: "555-0190", author_name: "Sample tradesperson", status: "pending", created_at: iso(2 * 3600e3), expires_at: iso(-60 * DAY) },
@@ -283,6 +286,8 @@
 
   $("#f-trade").append(h("option", { value: "", text: "Choose a trade" }), ...TRADES.map((t) => h("option", { value: t, text: t })));
   $("#f-category").append(...CATEGORIES.map((t) => h("option", { value: t, text: t })));
+  $("#f-tags").append(...PRAYER_TAGS.map((t) => h("label", { class: "check" + (t === "Urgent" ? " urgent" : "") }, h("input", { type: "checkbox", name: "f-tag", value: t }), " " + t)));
+  $("#tagFilter").append(h("option", { value: "", text: "All topics" }), ...PRAYER_TAGS.map((t) => h("option", { value: t, text: t })));
   $("#tradeFilter").append(h("option", { value: "", text: "All trades" }), ...TRADES.map((t) => h("option", { value: t, text: t })));
   $("#showClosed").checked = S.showClosed;
 
@@ -506,7 +511,10 @@
     const fail = (text, el) => { msg.textContent = text; msg.classList.add("bad"); if (el) $(el).focus(); };
     if (!p.title) return fail(kind === "skill" ? "Add your business or name." : "Add a short title.", "#f-title");
     if (!$("#ackPost").checked) return fail("Please read “How this board works” and check the box to agree.", "#ackPost");
-    if (kind === "prayer") p.hide_name = $("#f-hide").checked;
+    if (kind === "prayer") {
+      p.hide_name = $("#f-hide").checked;
+      p.tags = [...document.querySelectorAll('#f-tags input:checked')].map((c) => c.value);
+    }
     if (kind === "need") {
       if (!v("#f-contact")) return fail("Add a phone number or email so people can reach you about this need.", "#f-contact");
       Object.assign(p, { category: v("#f-category"), area: v("#f-area"), contact: v("#f-contact") });
@@ -543,6 +551,7 @@
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { S.tab = b.dataset.tab; saveView(); render(); }));
   $("#search").addEventListener("input", (e) => { S.q = e.target.value.trim().toLowerCase(); render(); });
   $("#tradeFilter").addEventListener("change", (e) => { S.trade = e.target.value; render(); });
+  $("#tagFilter").addEventListener("change", (e) => { S.tag = e.target.value; render(); });
   $("#showClosed").addEventListener("change", (e) => { S.showClosed = e.target.checked; saveView(); render(); });
 
   // ---------- Board ----------
@@ -572,6 +581,7 @@
       n.textContent = !S.loaded ? "" : (k === "review" ? (count.review || "") : count[k]);
     });
     $("#tradeFilter").hidden = S.tab !== "skill";
+    $("#tagFilter").hidden = S.tab !== "prayer";
     $("#showClosed").parentElement.hidden = S.tab === "review" || S.tab === "mine";
 
     if (S.loaded) {
@@ -586,8 +596,8 @@
     let list;
     if (S.tab === "review") list = rows.filter(needsReview);
     else if (S.tab === "mine") list = rows.filter((r) => r.is_mine);
-    else list = rows.filter((r) => onBoard(r) && (S.showClosed || r.status === "open" || hasTestimony(r)) && (S.tab === "all" || r.kind === S.tab) && (S.tab !== "skill" || !S.trade || r.trade === S.trade));
-    if (S.q) list = list.filter((r) => [r.title, r.body, r.trade, r.category, r.area, r.testimony].some((f) => f && f.toLowerCase().includes(S.q)));
+    else list = rows.filter((r) => onBoard(r) && (S.showClosed || r.status === "open" || hasTestimony(r)) && (S.tab === "all" || r.kind === S.tab) && (S.tab !== "skill" || !S.trade || r.trade === S.trade) && (S.tab !== "prayer" || !S.tag || (r.tags || []).includes(S.tag)));
+    if (S.q) list = list.filter((r) => [r.title, r.body, r.trade, r.category, r.area, r.testimony, ...(r.tags || [])].some((f) => f && f.toLowerCase().includes(S.q)));
     const rank = (r) => (r.status === "closed" ? 1 : 0);
     list.sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at)));
 
@@ -604,8 +614,9 @@
         mine: ["You haven’t posted yet", "Your posts show up here, including ones waiting for review."],
         review: ["Nothing to review", "New posts, testimonies and reported posts will show up here."],
       };
-      const [t, p] = (S.q || S.trade) ? ["Nothing matches", "Try a different search or trade."] : msgs[S.tab];
-      board.replaceChildren(empty(t, p, S.tab !== "review" && !(S.q || S.trade)));
+      const filtered = S.q || (S.tab === "skill" && S.trade) || (S.tab === "prayer" && S.tag);
+      const [t, p] = filtered ? ["Nothing matches", S.tab === "prayer" && S.tag ? "Try a different search or topic." : "Try a different search or trade."] : msgs[S.tab];
+      board.replaceChildren(empty(t, p, S.tab !== "review" && !filtered));
       return;
     }
     board.replaceChildren(...list.map(card));
@@ -701,6 +712,9 @@
       h("div", { class: "eyebrow" }, h("span", { class: "kind-label", text: K.label }), stamp),
       h("h3", { text: r.title }),
       r.body ? h("p", { class: "body", text: r.body }) : null,
+      r.kind === "prayer" && r.tags && r.tags.length
+        ? h("div", { class: "facts tags" }, r.tags.map((t) => h("span", { class: "fact tag" + (t === "Urgent" ? " urgent" : ""), text: t })))
+        : null,
       facts.length ? h("div", { class: "facts" }, facts.map((f) => h("span", { class: "fact", text: f }))) : null,
       r.kind === "skill" && r.website && /^https?:\/\//i.test(r.website)
         ? h("a", { class: "site-link", href: r.website, target: "_blank", rel: "noopener noreferrer nofollow ugc", text: prettyWebsite(r.website) })

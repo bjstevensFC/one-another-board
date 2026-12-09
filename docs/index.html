@@ -168,6 +168,11 @@
             <span class="hint">Leave blank to keep it up for 60 days.</span>
           </div>
         </div>
+        <fieldset class="field check-group" data-for="prayer">
+          <legend>Topics <span class="hint">(optional)</span></legend>
+          <div class="check-row" id="f-tags"></div>
+          <span class="hint">Choose any that fit. People can filter prayer requests by topic.</span>
+        </fieldset>
         <label class="check" data-for="prayer"><input type="checkbox" id="f-hide"> Show my name as “A member of the Follow Church community”</label>
         <div class="ack">
           <details class="ack-guide"><summary>Read “How this board works”</summary><div class="ack-list"></div></details>
@@ -197,6 +202,7 @@
     </div>
     <div class="filters">
       <select class="field-inline" id="tradeFilter" aria-label="Filter by trade" hidden></select>
+      <select class="field-inline" id="tagFilter" aria-label="Filter by topic" hidden></select>
       <input class="field-inline" id="search" type="search" placeholder="Search posts" aria-label="Search posts">
       <label class="check"><input type="checkbox" id="showClosed"> Show answered &amp; closed</label>
     </div>

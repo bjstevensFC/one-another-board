@@ -8,6 +8,7 @@ A public community bulletin board for prayer requests, needs, and trades for hir
 - **Moderators approve** every new post before it appears, and see reported posts in a Review tab.
 - Posts **expire after 60 days**. Authors can renew them, mark them answered or met, or remove them.
 - **Needs and Freecycle posts can come down sooner.** The author can pick a date within the next 60 days, and the post shows "Open until …" or "Available until …" on the board. (See `supabase/updates/2026-11-19-removal-date.sql`.)
+- **Prayer topics.** Prayer requests can be tagged with topics (Urgent, Health & healing, Family & relationships, Work & finances, Grief & loss, Guidance & decisions, Faith & spiritual growth, Praise & thanksgiving). Tags show on the card, Urgent in red, and the Prayer requests tab has a topic filter. (See `supabase/updates/2026-12-09-prayer-tags.sql`.)
 - **Testimonies.** When someone marks a prayer answered or a need met, they are invited to share a testimony, with a checkbox to let Follow Church share it publicly (in a service, newsletter or social media post). A moderator approves each testimony on the Review tab before it appears; moderators can see on the card whether sharing is OK. Answered prayers and met needs with an approved testimony stay on the board. (See `supabase/updates/2026-11-19-testimonies.sql`.)
 - Prayer requests can hide the poster's name from other readers. Moderators can still see it.
 

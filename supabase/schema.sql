@@ -56,7 +56,8 @@ create table if not exists public.posts (
   testimony        text check (char_length(testimony) <= 1200),
   testimony_status text check (testimony_status in ('pending', 'approved', 'declined')),
   testimony_at     timestamptz,
-  testimony_share  boolean not null default false  -- OK for the church to share it publicly
+  testimony_share  boolean not null default false,  -- OK for the church to share it publicly
+  tags             text[] not null default '{}'     -- prayer request topics, e.g. Urgent, Health & healing
 );
 create index if not exists posts_status_idx on public.posts (status, expires_at);
 create index if not exists posts_author_idx on public.posts (author_id);
@@ -112,7 +113,7 @@ drop view if exists public.board_posts;
 create view public.board_posts as
 select
   p.id, p.kind, p.title, p.body, p.category, p.trade, p.area, p.rate,
-  p.status, p.created_at, p.expires_at, p.hide_name, p.website,
+  p.status, p.created_at, p.expires_at, p.hide_name, p.website, p.tags,
   (p.expires_at <= now()) as expired,
   (p.author_id = auth.uid()) as is_mine,
   case
@@ -166,19 +167,25 @@ end $$;
 -- The older version without a website (removed so the two don't clash)
 drop function if exists public.create_post(text, text, text, text, text, text, text, text, boolean);
 drop function if exists public.create_post(text, text, text, text, text, text, text, text, boolean, text);
+drop function if exists public.create_post(text, text, text, text, text, text, text, text, boolean, text, timestamptz);
+drop function if exists public.create_post(text, text, text, text, text, text, text, text, boolean, text, timestamptz, date);
 
 create or replace function public.create_post(
   p_kind text, p_title text, p_body text default '',
   p_category text default null, p_trade text default null, p_area text default null,
   p_rate text default null, p_contact text default null, p_hide_name boolean default false,
   p_website text default null, p_expires_at timestamptz default null,
-  p_event_date date default null  -- no longer used; still accepted so older copies of the site keep working
+  p_event_date date default null,  -- no longer used; still accepted so older copies of the site keep working
+  p_tags text[] default null       -- prayer request topics, from the fixed list below
 ) returns uuid language plpgsql security definer set search_path = public as $$
 declare
   uid uuid := public.require_user();
   new_id uuid;
   recent int;
   expires timestamptz := now() + interval '60 days';
+  allowed text[] := array['Urgent', 'Health & healing', 'Family & relationships', 'Work & finances',
+                          'Grief & loss', 'Guidance & decisions', 'Faith & spiritual growth', 'Praise & thanksgiving'];
+  clean_tags text[];
 begin
   if not exists (select 1 from public.profiles where id = uid) then
     raise exception 'Add your name before posting.';
@@ -213,7 +220,12 @@ begin
     expires := least(p_expires_at, expires);
   end if;
 
-  insert into public.posts (author_id, kind, title, body, category, trade, area, rate, contact, website, hide_name, status, expires_at)
+  -- Only prayer requests have tags; keep the ones on the list, in list order.
+  select coalesce(array_agg(t order by array_position(allowed, t)), '{}') into clean_tags
+    from unnest(allowed) t
+   where p_kind = 'prayer' and t = any(coalesce(p_tags, '{}'));
+
+  insert into public.posts (author_id, kind, title, body, category, trade, area, rate, contact, website, hide_name, tags, status, expires_at)
   values (
     uid, p_kind::public.post_kind, btrim(p_title), coalesce(btrim(p_body), ''),
     case when p_kind in ('need', 'free') then public.clean(p_category) end,
@@ -223,6 +235,7 @@ begin
     case when p_kind <> 'prayer' then public.clean(p_contact) end,
     case when p_kind = 'skill' then public.clean(p_website) end,
     case when p_kind = 'prayer' then coalesce(p_hide_name, false) else false end,
+    clean_tags,
     case when public.is_moderator() then 'open'::public.post_status else 'pending'::public.post_status end,
     expires
   ) returning id into new_id;
@@ -348,7 +361,7 @@ end $$;
 revoke execute on all functions in schema public from public, anon;
 grant execute on function
   public.get_me(), public.set_display_name(text),
-  public.create_post(text, text, text, text, text, text, text, text, boolean, text, timestamptz, date),
+  public.create_post(text, text, text, text, text, text, text, text, boolean, text, timestamptz, date, text[]),
   public.set_post_status(uuid, text), public.renew_post(uuid), public.delete_post(uuid),
   public.toggle_prayer(uuid), public.report_post(uuid, text), public.list_reports(uuid),
   public.set_testimony(uuid, text, boolean), public.review_testimony(uuid, boolean)
