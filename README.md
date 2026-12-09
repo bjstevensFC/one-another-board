@@ -73,6 +73,9 @@ Add other moderators the same way. To remove one: `delete from public.moderators
 ### 6. Optional: stop spam sign-ups
 In **Authentication → Attack Protection**, turn on CAPTCHA (Cloudflare Turnstile is free) if you see fake sign-ups. You'd then need a small change to the sign-in form, so ask before turning it on.
 
+## Keeping the free database awake
+Supabase pauses free projects after about a week with no activity, and the board stops working until someone clicks **Resume project** in the Supabase dashboard. The GitHub Action in `.github/workflows/keep-supabase-awake.yml` asks the board for one post every Monday and Thursday so that doesn't happen. You can also run it by hand from the repository's **Actions** tab. If a run fails, check whether the project was paused. GitHub turns off scheduled Actions in repositories with no commits for 60 days; if that happens, it will say so on the Actions tab with a button to turn it back on.
+
 ## Changing the look
 Edit `docs/config.js`:
 - `churchName`, `boardName`, `tagline`: the header text.

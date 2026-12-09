@@ -1,0 +1,34 @@
+# Keeps the free Supabase project from pausing after a quiet week.
+# Twice a week it asks the board for one post, the same public request a visitor makes.
+# It uses only the public settings already in docs/config.js; no secrets are needed.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 14 * * 1,4"   # Mondays and Thursdays, about 14:17 UTC
+  workflow_dispatch:           # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/config.js
+          sparse-checkout-cone-mode: false
+      - name: Ask the board for one post
+        run: |
+          url=$(grep -o 'supabaseUrl: "[^"]*"' docs/config.js | cut -d'"' -f2)
+          key=$(grep -o 'supabaseAnonKey: "[^"]*"' docs/config.js | cut -d'"' -f2)
+          code=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 20 \
+            "$url/rest/v1/board_posts?select=id&limit=1" \
+            -H "apikey: $key" -H "Authorization: Bearer $key")
+          echo "Supabase answered with HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::Supabase did not answer normally. The project may be paused; resume it from the Supabase dashboard."
+            exit 1
+          fi
