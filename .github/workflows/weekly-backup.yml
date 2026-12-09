@@ -1,0 +1,68 @@
+# Weekly backup of the board's database (posts, accounts, moderators and settings).
+# The backup is encrypted with your passphrase before it's saved, because this repository
+# is public and the backup holds people's emails and posts. Each backup is kept for 90 days
+# under the run's "Artifacts" on the Actions tab.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL     Supabase → Connect → "Session pooler" connection string, with your
+#                       database password filled in
+#   BACKUP_PASSPHRASE   a long passphrase you keep somewhere safe; you need it to open a backup
+# See "Backups" in README.md for how to open and restore one.
+name: Weekly backup
+
+on:
+  schedule:
+    - cron: "41 9 * * 0"   # Sundays, about 9:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the secrets are set
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::error::Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE secrets first (see README.md, Backups)."
+            exit 1
+          fi
+
+      - name: Install the Postgres 17 tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Back up and encrypt
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          name="one-another-board-$(date -u +%Y-%m-%d)"
+          mkdir -p out
+          umask 077
+          # The board's own tables (public) and the accounts (auth). Secrets in the Vault are left out.
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --file="$RUNNER_TEMP/$name.dump"
+          printf '%s' "$PASSPHRASE" > "$RUNNER_TEMP/pass"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/pass" \
+            --symmetric --cipher-algo AES256 --output "out/$name.dump.gpg" "$RUNNER_TEMP/$name.dump"
+          rm -f "$RUNNER_TEMP/pass" "$RUNNER_TEMP/$name.dump"
+          ls -l out
+          echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+
+      - name: Save the encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_NAME }}
+          path: out/*.gpg
+          retention-days: 90
+          if-no-files-found: error

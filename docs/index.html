@@ -118,6 +118,7 @@
     </div>
     <form id="postForm" novalidate>
       <div class="stack">
+        <p class="form-tip edit-note" id="editNote" hidden><strong>Editing sends your post back for review.</strong> It will be off the board until a moderator approves your changes.</p>
         <p class="form-tip" data-for="need"><strong>Before you accept help:</strong> We suggest having a conversation with anyone who offers to help, by phone or in person at church, before you invite them over or let them help with your situation.</p>
         <div class="field">
           <label for="f-title" id="l-title">Title</label>
@@ -165,7 +166,7 @@
           <div class="field" data-for="need free">
             <label for="f-expires">Take this post down on <span class="hint">(optional)</span></label>
             <input id="f-expires" type="date">
-            <span class="hint">Leave blank to keep it up for 60 days.</span>
+            <span class="hint" id="expiresHint">Leave blank to keep it up for 60 days.</span>
           </div>
         </div>
         <fieldset class="field check-group" data-for="prayer">

@@ -155,7 +155,12 @@
         p_website: p.website || null, p_expires_at: p.expires_at || null,
         ...(p.tags && p.tags.length ? { p_tags: p.tags } : {}),
       }),
-      setStatus: (id, status) => rpc("set_post_status", { p_id: id, p_status: status }),
+      setStatus: (id, status, note) => rpc("set_post_status", { p_id: id, p_status: status, ...(note ? { p_note: note } : {}) }),
+      update: (p) => rpc("update_post", {
+        p_id: p.id, p_title: p.title, p_body: p.body || "", p_category: p.category || null, p_trade: p.trade || null,
+        p_area: p.area || null, p_rate: p.rate || null, p_contact: p.contact || null, p_hide_name: !!p.hide_name,
+        p_website: p.website || null, p_expires_at: p.expires_at || null, p_tags: p.tags || [],
+      }),
       setTestimony: (id, text, share) => rpc("set_testimony", { p_id: id, p_text: text || "", p_share: !!share }),
       reviewTestimony: (id, approve) => rpc("review_testimony", { p_id: id, p_approve: !!approve }),
       renew: (id) => rpc("renew_post", { p_id: id }),
@@ -261,7 +266,19 @@
         rows.unshift({ ...base, ...p, id: "n" + (++seq), is_mine: true, status: me.isModerator ? "open" : "pending", created_at: new Date().toISOString(), expires_at: p.expires_at || new Date(Date.now() + 60 * DAY).toISOString() });
         return delay();
       },
-      async setStatus(id, status) { const r = find(id); r.status = status; if (status === "open") r.report_count = 0; return delay(); },
+      async setStatus(id, status, note) {
+        const r = find(id);
+        if (me.isModerator) r.review_note = status === "rejected" ? (note || null) : r.status === "pending" ? null : r.review_note;
+        r.status = status; if (status === "open") r.report_count = 0; return delay();
+      },
+      async update(p) {
+        const r = find(p.id);
+        if (r.status === "closed") throw new Error("Reopen this post before editing it.");
+        const { id, expires_at, ...fields } = p;
+        Object.assign(r, fields, { review_note: null, status: me.isModerator ? r.status : "pending" });
+        if (expires_at) r.expires_at = expires_at;
+        return delay();
+      },
       async setTestimony(id, text, share) {
         const r = find(id), t = String(text || "").trim();
         if (r.status !== "closed") throw new Error("You can share a testimony once a prayer is answered or a need is met.");
@@ -291,8 +308,22 @@
   } catch (e) {}
   // Links from review alert emails end in #review. Remember that through a sign-in, too,
   // since the email sign-in link brings people back without it.
+  // Links in emails to posters end in #mine and open "My posts" the same way.
   let reviewIntent = location.hash === "#review";
-  try { if (localStorage.getItem("oab-after-signin") === "review") reviewIntent = true; } catch (e) {}
+  let mineIntent = location.hash === "#mine";
+  try { const after = localStorage.getItem("oab-after-signin"); if (after === "review") reviewIntent = true; if (after === "mine") mineIntent = true; } catch (e) {}
+  function applyMineIntent(me) {
+    if (!mineIntent || reviewIntent) return;
+    if (me.signedIn) {
+      S.tab = "mine"; mineIntent = false;
+      try { localStorage.removeItem("oab-after-signin"); } catch (e) {}
+    } else if (!reviewSignInShown) {
+      reviewSignInShown = true;
+      try { localStorage.setItem("oab-after-signin", "mine"); } catch (e) {}
+      openPanel("signInPanel");
+      $("#signInMsg").textContent = "Sign in to see your posts.";
+    }
+  }
   let reviewSignInShown = false;
   function applyReviewIntent(me) {
     if (!reviewIntent) return;
@@ -309,6 +340,7 @@
   }
   window.addEventListener("hashchange", () => {
     if (location.hash === "#review") { reviewIntent = true; applyReviewIntent(S.me); render(); }
+    if (location.hash === "#mine") { mineIntent = true; applyMineIntent(S.me); render(); }
   });
 
   const saveView = () => { try { localStorage.setItem("oab-view", JSON.stringify({ tab: ["mine", "review"].includes(S.tab) ? "all" : S.tab, showClosed: S.showClosed })); } catch (e) {} };
@@ -327,6 +359,7 @@
       if (!BOARD_TABS.includes(S.tab) && !(S.tab === "mine" && me.signedIn) && !(S.tab === "review" && me.isModerator)) S.tab = "all";
       if (!me.isModerator) { modState.list = undefined; codeState.value = undefined; }
       applyReviewIntent(me);
+      applyMineIntent(me);
       showError("");
     } catch (e) {
       showError(friendly(e));
@@ -345,7 +378,7 @@
     const first = $("#" + id).querySelector("input, textarea");
     if (first) first.focus();
   }
-  function closePanel(id) { $("#" + id).hidden = true; }
+  function closePanel(id) { $("#" + id).hidden = true; if (id === "composer") endEdit(); }
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closePanel(b.dataset.close)));
 
   function renderAccount() {
@@ -515,11 +548,52 @@
   function openComposer() {
     if (!S.me.signedIn) return openPanel("signInPanel");
     if (!S.me.displayName) return openPanel("namePanel");
+    endEdit();
     setKind(KIND[S.tab] ? S.tab : S.kind);
     // The removal date can be any day from today up to the usual 60 days.
     $("#f-expires").min = localDate(new Date());
     $("#f-expires").max = localDate(new Date(Date.now() + 60 * DAY));
     openPanel("composer");
+  }
+  // Editing one of your own posts reuses the composer, filled in with the post.
+  function openEditor(r) {
+    endEdit();
+    S.kind = null; setKind(r.kind);
+    S.editing = r;
+    $("#composeTitle").textContent = "Edit your " + KIND[r.kind].label.toLowerCase();
+    document.querySelector("#composer .kinds").hidden = true;
+    const set = (sel, v) => { $(sel).value = v || ""; };
+    set("#f-title", r.title); set("#f-body", r.body);
+    if (r.kind === "prayer") {
+      $("#f-hide").checked = !!r.hide_name;
+      document.querySelectorAll("#f-tags input").forEach((c) => { c.checked = (r.tags || []).includes(c.value); });
+    }
+    if (r.kind === "need") { set("#f-category", r.category); set("#f-area", r.area); set("#f-contact", r.contact); }
+    if (r.kind === "free") {
+      const opts = (r.category || "").split(" · ");
+      $("#f-porch").checked = opts.includes("Porch pickup"); $("#f-church").checked = opts.includes("Exchange at church");
+      set("#f-area", r.area); set("#f-contact", r.contact);
+    }
+    if (r.kind === "skill") { set("#f-trade", r.trade); set("#f-area", r.area); set("#f-rate", r.rate); set("#f-contact", r.contact); set("#f-website", r.website); }
+    $("#f-expires").min = localDate(new Date());
+    $("#f-expires").max = localDate(new Date(Date.now() + 60 * DAY));
+    $("#f-expires").value = "";
+    const day = new Date(r.expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    $("#expiresHint").textContent = "Leave blank to keep the current date (" + day + ").";
+    $("#editNote").hidden = S.me.isModerator;
+    $("#submitBtn").textContent = S.me.isModerator ? "Save changes" : "Save and send for review";
+    openPanel("composer");
+    $("#composer").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function endEdit() {
+    if (!S.editing) return;
+    S.editing = null;
+    $("#postForm").reset();
+    $("#composeTitle").textContent = "What would you like to post?";
+    document.querySelector("#composer .kinds").hidden = false;
+    $("#expiresHint").textContent = "Leave blank to keep it up for 60 days.";
+    $("#editNote").hidden = true;
+    if (S.kind) $("#submitBtn").textContent = KIND[S.kind].submit;
   }
   // A Date as YYYY-MM-DD in the viewer's time zone (the format date inputs use).
   function localDate(d) {
@@ -572,7 +646,10 @@
       }
     }
     $("#submitBtn").disabled = true;
-    const ok = await act(() => api.create(p), S.me.isModerator ? "Posted to the board." : "Thanks! A moderator will review your post before it appears.");
+    const editing = S.editing;
+    const ok = editing
+      ? await act(() => api.update({ ...p, id: editing.id }), S.me.isModerator ? "Changes saved." : "Changes saved. A moderator will review them before the post appears again.")
+      : await act(() => api.create(p), S.me.isModerator ? "Posted to the board." : "Thanks! A moderator will review your post before it appears.");
     $("#submitBtn").disabled = false;
     if (ok) { $("#postForm").reset(); closePanel("composer"); if (!S.me.isModerator) { S.tab = "mine"; render(); } }
   });
@@ -817,7 +894,10 @@
       r.kind === "skill" && r.website && /^https?:\/\//i.test(r.website)
         ? h("a", { class: "site-link", href: r.website, target: "_blank", rel: "noopener noreferrer nofollow ugc", text: prettyWebsite(r.website) })
         : null,
-      h("div", { class: "byline", text: who })
+      h("div", { class: "byline", text: who }),
+      r.status === "rejected" && r.review_note && (r.is_mine || me.isModerator)
+        ? h("p", { class: "review-note" }, h("b", { text: "Moderator’s note: " }), r.review_note)
+        : null
     );
 
     // Testimony (shown on answered prayers and met needs; the author and moderators also see it while it waits for review)
@@ -861,7 +941,7 @@
     const actions = [];
     if (reviewing && (r.status === "pending" || r.report_count > 0)) {
       actions.push(h("button", { class: "btn small quiet ok", type: "button", onclick: () => act(() => api.setStatus(r.id, "open"), r.status === "pending" ? "Approved." : "Kept on the board."), text: r.status === "pending" ? "Approve" : "Keep" }));
-      if (r.status === "pending") actions.push(h("button", { class: "btn small quiet danger", type: "button", onclick: () => act(() => api.setStatus(r.id, "rejected"), "Not approved."), text: "Decline" }));
+      if (r.status === "pending") actions.push(h("button", { class: "btn small quiet danger", type: "button", onclick: () => { S.declining = r.id; render(); setTimeout(() => { const i = $("#decline-" + r.id); if (i) i.focus(); }, 0); }, text: "Decline" }));
       actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")));
     } else if (reviewing && testimonyPending(r)) {
       actions.push(h("button", { class: "btn small quiet ok", type: "button", onclick: () => act(() => api.reviewTestimony(r.id, true), "Testimony approved."), text: "Approve testimony" }));
@@ -870,6 +950,7 @@
       const closing = !closed && (r.kind === "prayer" || r.kind === "need");
       if (r.status === "open" || r.status === "closed") actions.push(h("button", { class: "btn small quiet", type: "button", onclick: async () => { if (await act(() => api.setStatus(r.id, closed ? "open" : "closed"), closed ? "Reopened." : K.closed + ".") && closing) { S.testifying = r.id; render(); } }, text: closed ? K.reopen : K.close }));
       if (canTestify && S.testifying !== r.id) actions.push(h("button", { class: "btn small quiet", type: "button", onclick: () => { S.testifying = r.id; render(); }, text: r.testimony ? "Edit testimony" : "Share a testimony" }));
+      if (r.status !== "closed") actions.push(h("button", { class: "btn small quiet", type: "button", onclick: () => openEditor(r), text: r.status === "rejected" ? "Edit and resend" : "Edit" }));
       const daysLeft = (new Date(r.expires_at) - Date.now()) / DAY;
       if (r.status !== "rejected" && (r.expired || daysLeft < 14)) actions.push(h("button", { class: "btn small quiet", type: "button", onclick: () => act(() => api.renew(r.id), "Renewed for 60 days."), text: "Renew" }));
       actions.push(confirmButton("Remove", "Confirm remove", "danger", () => act(() => api.remove(r.id), "Post removed.")));
@@ -881,6 +962,15 @@
 
     const strip = [];
     if (left.length || actions.length) strip.push(h("div", { class: "tear" }, h("div", { class: "tear-left" }, left), actions.length ? h("div", { class: "row-actions" }, actions) : null));
+
+    // Decline form (moderators): the optional reason is emailed to the poster.
+    if (S.declining === r.id) {
+      const input = h("input", { id: "decline-" + r.id, maxlength: "300", placeholder: "Reason, sent to the poster (optional)", "aria-label": "Reason for declining" });
+      strip.push(h("div", { class: "tear" }, h("div", { class: "report-box" }, input, h("div", { class: "btn-row" },
+        h("button", { class: "btn small primary", type: "button", onclick: () => { S.declining = null; act(() => api.setStatus(r.id, "rejected", input.value.trim()), "Not approved. We emailed the poster."); }, text: "Decline post" }),
+        h("button", { class: "btn small quiet", type: "button", onclick: () => { S.declining = null; render(); }, text: "Cancel" })
+      ))));
+    }
 
     // Report form
     if (S.reporting === r.id) {
@@ -949,5 +1039,5 @@
     refresh();
   });
   refresh();
-  setInterval(() => { if (!document.hidden && !S.reporting && !S.testifying && !codeState.editing && !modState.draft && $("#composer").hidden) refresh(); }, 60000);
+  setInterval(() => { if (!document.hidden && !S.reporting && !S.declining && !S.testifying && !S.editing && !codeState.editing && !modState.draft && $("#composer").hidden) refresh(); }, 60000);
 })();

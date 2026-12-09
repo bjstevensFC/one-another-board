@@ -334,3 +334,8 @@ details.guide ul { margin: 12px 0 2px; padding-left: 22px; display: grid; gap: 8
 .mod-you { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--link); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .mod-pending { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--need); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .mod-invite .hint { font-size: 13px; }
+
+/* Editing a post, and a moderator's note on a declined post */
+.form-tip.edit-note { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 8%, var(--surface)); }
+.kinds[hidden] { display: none; }
+.review-note { margin: 0; font-size: 14px; border-left: 3px solid var(--danger); padding: 4px 10px; background: color-mix(in srgb, var(--danger) 7%, transparent); border-radius: 4px; }

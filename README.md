@@ -10,6 +10,8 @@ A public community bulletin board for prayer requests, needs, and trades for hir
 - **Needs and Freecycle posts can come down sooner.** The author can pick a date within the next 60 days, and the post shows "Open until …" or "Available until …" on the board. (See `supabase/updates/2026-11-19-removal-date.sql`.)
 - **Prayer topics.** Prayer requests can be tagged with topics (Urgent, Health & healing, Family & relationships, Work & finances, Grief & loss, Guidance & decisions, Faith & spiritual growth, Praise & thanksgiving). Tags show on the card, Urgent in red, and the Prayer requests tab has a topic filter. (See `supabase/updates/2026-12-09-prayer-tags.sql`.)
 - **Answered prayers stay up.** When someone marks a prayer request answered, it stays on the board in green (until it expires) instead of disappearing, and moderators get an email. (See `supabase/updates/2026-12-09-answered-prayer-alerts.sql`.)
+- **Emails to posters.** Posters get an email when a moderator approves or declines their post (moderators can add a reason when declining) or their testimony, and a reminder 3 days before an open post comes down, with a link to renew it. (See `supabase/updates/2026-12-10-poster-emails.sql`.)
+- **Editing posts.** Authors can edit their own posts from "My posts." Edited posts go back to a moderator for review; declined posts can be fixed and sent again. (See `supabase/updates/2026-12-10-edit-posts.sql`.)
 - **Testimonies.** When someone marks a prayer answered or a need met, they are invited to share a testimony, with a checkbox to let Follow Church share it publicly (in a service, newsletter or social media post). A moderator approves each testimony on the Review tab before it appears; moderators can see on the card whether sharing is OK. Answered prayers and met needs with an approved testimony stay on the board. (See `supabase/updates/2026-11-19-testimonies.sql`.)
 - Prayer requests can hide the poster's name from other readers. Moderators can still see it.
 
@@ -78,6 +80,21 @@ In **Authentication → Attack Protection**, turn on CAPTCHA (Cloudflare Turnsti
 
 ## Keeping the free database awake
 Supabase pauses free projects after about a week with no activity, and the board stops working until someone clicks **Resume project** in the Supabase dashboard. The GitHub Action in `.github/workflows/keep-supabase-awake.yml` asks the board for one post every Monday and Thursday so that doesn't happen. You can also run it by hand from the repository's **Actions** tab. If a run fails, check whether the project was paused. GitHub turns off scheduled Actions in repositories with no commits for 60 days; if that happens, it will say so on the Actions tab with a button to turn it back on.
+
+## Backups
+The free Supabase plan doesn't keep backups you can download, so a GitHub Action (`.github/workflows/weekly-backup.yml`) saves one every Sunday. It holds the board's tables and the accounts. Because this repository is public and the backup includes people's emails and posts, it's **encrypted with your passphrase** before it's saved. Each backup is kept for 90 days, under **Artifacts** on that week's run in the repository's **Actions** tab.
+
+**One-time setup** (in GitHub: the repository → **Settings → Secrets and variables → Actions → New repository secret**):
+1. `SUPABASE_DB_URL`: in Supabase, click **Connect**, choose **Session pooler**, and copy the connection string. Replace `[YOUR-PASSWORD]` with your database password. If you don't know it, reset it under **Project Settings → Database**; that doesn't affect the board.
+2. `BACKUP_PASSPHRASE`: a long passphrase. Save it in your password manager. **Without it, the backups can't be opened.**
+3. On the **Actions** tab, open **Weekly backup** and click **Run workflow** to make the first backup.
+
+**Opening a backup:** download the artifact, unzip it, then on a Mac with the GnuPG and Postgres tools installed:
+```bash
+gpg --decrypt one-another-board-YYYY-MM-DD.dump.gpg > board.dump
+pg_restore --list board.dump
+```
+To restore into a fresh Supabase project, run `supabase/schema.sql` and the files in `supabase/updates/` first, then restore just the data you need with `pg_restore --data-only --no-owner --dbname "<connection string>" board.dump`. Ask for help before restoring over the live board.
 
 ## Changing the look
 Edit `docs/config.js`:
