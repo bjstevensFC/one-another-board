@@ -719,6 +719,19 @@
   readPostHash();
   window.addEventListener("hashchange", () => { if (/^#post-/.test(location.hash)) { readPostHash(); render(); window.scrollTo(0, $("#board").offsetTop - 20); } });
   $("#showAllPosts").addEventListener("click", () => { showAll(); render(); });
+
+  // Clicking the board's name goes back to the home screen: every post, no filters, panels closed.
+  $("#boardName").addEventListener("click", (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;  // let "open in new tab" work
+    ev.preventDefault();
+    showAll();
+    ["signInPanel", "newPasswordPanel", "namePanel", "composer", "accountPanel"].forEach((p) => { if (!$("#" + p).hidden) closePanel(p); });
+    S.tab = "all"; S.q = ""; S.trade = ""; S.tag = ""; S.reporting = S.declining = S.blocking = S.testifying = null;
+    $("#search").value = ""; $("#tradeFilter").value = ""; $("#tagFilter").value = "";
+    if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    saveView(); render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
   async function sharePost(r, btn) {
     const url = postLink(r.id);
     try { await navigator.clipboard.writeText(url); toast("Link copied. Paste it in a text or email."); }
